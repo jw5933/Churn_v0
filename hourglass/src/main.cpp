@@ -33,10 +33,10 @@
 
 // ── Simulation ────────────────────────────────────────────────────────────────
 #define GRAVITY_STRENGTH  820.0f
-#define SWISH_STRENGTH    200.0f
+#define SWISH_STRENGTH    300.0f
 #define SWISH_SMOOTHING   0.55f
 #define PRESSURE_ITERS    6
-#define FLIP_RATIO        0.5f
+#define FLIP_RATIO        0.35f
 #define GRID_CELL_PX      4
 #define PARTICLE_R        2
 #define PARTICLE_GAP      1
@@ -127,9 +127,10 @@ bool baseConnected = false;
 // ─────────────────────────────────────────────────────────────────────────────
 enum State { INITIAL, RUNNING, PAUSED, RESETTING, DONE };
 State    state        = INITIAL;
-uint32_t timerSeconds = DEFAULT_TIMER_SECONDS;
-uint32_t lastTickMs   = 0;
-uint32_t lastSecMs    = 0;
+uint32_t timerSeconds    = DEFAULT_TIMER_SECONDS;
+uint32_t sessionTotalSecs = DEFAULT_TIMER_SECONDS; // original duration — used for reset
+uint32_t lastTickMs      = 0;
+uint32_t lastSecMs       = 0;
 
 // RESETTING animation
 float    animProgress  = 0.0f;
@@ -602,11 +603,12 @@ void teleportNextParticle() {
 int targetThrough(uint32_t totalSecs, uint32_t secsLeft) {
     if (totalSecs == 0 || numParticles == 0) return 0;
     uint32_t elapsed     = totalSecs - secsLeft;
-    uint32_t elapsedMins = elapsed / 60;           // whole minutes only — no fractional trigger
+    uint32_t elapsedMins = elapsed / 60;         // whole minutes only
     uint32_t totalMins   = (totalSecs + 59) / 60;
     if (totalMins == 0) return 0;
     int batchSize = numParticles / (int)totalMins;
     if (batchSize < 1) batchSize = 1;
+    if (batchSize > 2) batchSize = 2;            // max 2 particles per minute
     return min((int)elapsedMins * batchSize, numParticles);
 }
 
@@ -716,16 +718,28 @@ void handlePacket(const HourglassPacket& pkt) {
         case CMD_POWER_OFF: buzzEnd(); goToSleep(); break;
         case CMD_SESSION_START:
         case CMD_ROUND_NEXT:
-        case CMD_ROUND_RESET:
-            timerSeconds  = session.roundSeconds;
-            state         = INITIAL;
-            gravityDir    = 1.0f;
-            restingSign   = -1;
-            timerFlipped  = false;
-            animProgress  = 0.0f;
-            noticeUntilMs = millis() + 1200;
+            timerSeconds      = session.roundSeconds;
+            sessionTotalSecs  = session.roundSeconds;
+            state             = INITIAL;
+            gravityDir        = 1.0f;
+            restingSign       = -1;
+            timerFlipped      = false;
+            animProgress      = 0.0f;
+            noticeUntilMs     = millis() + 1200;
             initParticlesTop();
             (pkt.cmd == CMD_ROUND_NEXT) ? buzzOnce() : buzzDouble();
+            break;
+        case CMD_ROUND_RESET:
+            // Restore original session duration and particle count
+            timerSeconds      = sessionTotalSecs;
+            state             = INITIAL;
+            gravityDir        = 1.0f;
+            restingSign       = -1;
+            timerFlipped      = false;
+            animProgress      = 0.0f;
+            noticeUntilMs     = millis() + 1200;
+            initParticlesTop();
+            buzzDouble();
             break;
         default: break;
     }
@@ -746,18 +760,23 @@ void applyEncoderDelta() {
 
     int prevCount = numParticles;
     computeParticleCount(timerSeconds);
-    float rimHW = bowlHalfW(0.0f) - PARTICLE_R - 1;
+    sessionTotalSecs = timerSeconds;
 
     if (numParticles > prevCount) {
-        // Only spawn the additional particles at the top rim, staggered
+        float rimY = (gravityDir > 0) ? BOWL_TOP_RIM_Y  : BOWL_BOT_RIM_Y;
+        float baseY= (gravityDir > 0) ? BOWL_TOP_BASE_Y : BOWL_BOT_BASE_Y;
+        float rimHW = bowlHalfW(0.0f) - PARTICLE_R - 1;
         for (int i = prevCount; i < numParticles; i++) {
             float xOff = random((int)(-rimHW * 100), (int)(rimHW * 100)) / 100.0f;
             float yOff = (i - prevCount) * (PARTICLE_R * 2 + PARTICLE_GAP + 1);
+            float sy   = (gravityDir > 0)
+                       ? rimY  + PARTICLE_R + 1 + yOff
+                       : baseY - PARTICLE_R - 1 - yOff;
             particles[i].x     = BOWL_CX + xOff;
-            particles[i].y     = BOWL_TOP_RIM_Y + PARTICLE_R + 1 + yOff;
+            particles[i].y     = constrain(sy, rimY + PARTICLE_R + 1, baseY - PARTICLE_R - 1);
             particles[i].vx    = 0;
             particles[i].vy    = 0;
-            particles[i].inTop = true;
+            particles[i].inTop = (gravityDir > 0);
         }
     }
     // If count decreased, excess particles are ignored — numParticles is the loop bound
@@ -793,7 +812,7 @@ void updateButton(uint32_t now) {
                 state = RUNNING; lastSecMs = now;
                 Serial.println("[BTN] RUNNING");
             } else if (state == DONE) {
-                timerSeconds = DEFAULT_TIMER_SECONDS;
+                timerSeconds = sessionTotalSecs;
                 initParticlesTop();
                 gravityDir = 1.0f;
                 state = RUNNING; lastSecMs = now;
@@ -997,8 +1016,9 @@ void setup() {
 
     resetSession(session);
     randomSeed(esp_random());
-    timerSeconds = DEFAULT_TIMER_SECONDS;
-    gravityDir   = 1.0f;
+    timerSeconds      = DEFAULT_TIMER_SECONDS;
+    sessionTotalSecs  = DEFAULT_TIMER_SECONDS;
+    gravityDir        = 1.0f;
     initParticlesTop();
 
     memset(gu, 0, sizeof(gu));
@@ -1048,7 +1068,7 @@ void loop() {
             animProgress     = 0.0f;
             allCrossedMs     = 0;
             closeStartMs     = 0;
-            timerSeconds     = DEFAULT_TIMER_SECONDS;
+            timerSeconds     = sessionTotalSecs;
             particlesThrough = 0;
             timerFlipped     = !timerFlipped;
             Serial.println("[FLIP] RESETTING");
@@ -1056,7 +1076,7 @@ void loop() {
             gravityDir   = -gravityDir;
             restingSign  = -restingSign;
             timerFlipped = !timerFlipped;
-            timerSeconds = DEFAULT_TIMER_SECONDS;
+            timerSeconds = sessionTotalSecs;
             initParticlesTop();
             state = INITIAL;
             buzzOnce();
@@ -1160,11 +1180,12 @@ void loop() {
     }
 
     // ── Teleport particles on timer schedule ──
+    // One particle per loop tick max — prevents burst on resume after pause
     if (state == RUNNING) {
-        uint32_t total  = session.active ? session.roundSeconds : DEFAULT_TIMER_SECONDS;
+        uint32_t total  = session.active ? session.roundSeconds : sessionTotalSecs;
         int      target = targetThrough(total, timerSeconds);
         if (particlesThrough < target) {
-            teleportNextParticle();
+            teleportNextParticle();   // max one per frame
         }
     }
 

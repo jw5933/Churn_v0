@@ -6,7 +6,7 @@
 
 // ─── ESP-NOW ─────────────────────────────────────────────────────────────────
 // Base station MAC — get from base station serial monitor on first boot
-#define BASE_STATION_MAC { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }
+#define BASE_STATION_MAC { 0x70, 0x4B, 0xCA, 0x4D, 0x16, 0xAC }
 
 // ─── Display (SH1106, I2C) ───────────────────────────────────────────────────
 #define OLED_ADDR   0x3C

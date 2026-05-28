@@ -137,6 +137,8 @@ void setup() {
   delay(2000);
 
   Serial.println("[BOOT] Base station starting");
+  Serial.print("[MAC] Base station: ");
+  Serial.println(WiFi.macAddress());
 
   gPrefs = loadPrefs();
   Serial.println("[INIT] Prefs loaded");

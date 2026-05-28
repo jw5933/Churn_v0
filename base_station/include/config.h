@@ -26,7 +26,7 @@
 
 // ─── ESP-NOW ─────────────────────────────────────────────────────────────────
 // Hourglass MAC address — fill in after first flash of hourglass
-#define HOURGLASS_MAC { 0x80, 0xF1, 0xB2, 0x61, 0x93, 0xEC }
+#define HOURGLASS_MAC { 0x1C, 0xDB, 0xD4, 0xEB, 0xE0, 0x94 }
 
 // ─── NVS namespace ───────────────────────────────────────────────────────────
 #define NVS_NAMESPACE "churn"

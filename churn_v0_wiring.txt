@@ -1,0 +1,96 @@
+CHURN V0 — WIRING REFERENCE
+============================
+Last updated: base station v0, hourglass v0
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+HOURGLASS UNIT
+Seeed XIAO ESP32C3
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Board label reference:
+  D0=GPIO2  D1=GPIO3  D2=GPIO4  D3=GPIO5
+  D4=GPIO6  D5=GPIO7  D8=GPIO8  D9=GPIO9  D10=GPIO10
+
+OLED DISPLAY (SH1106 1.3" 128x64)
+  GND  →  GND
+  VCC  →  3.3V
+  SCK  →  D5
+  SDA  →  D4
+
+IMU (MPU6050) — shares I2C bus with display
+  GND  →  GND
+  VCC  →  3.3V
+  SCL  →  D5
+  SDA  →  D4
+  AD0  →  GND
+  XCL  →  not connected
+  XDA  →  not connected
+  INT  →  not connected
+
+BUTTON (start/pause, click/hold)
+  one leg   →  D1
+  other leg →  GND
+
+BUZZER (passive piezo)
+  +    →  D3
+  -    →  GND
+
+ROTARY ENCODER
+  GND  →  GND
+  VCC  →  3.3V
+  CLK  →  D10
+  DT   →  D0
+  SW   →  not connected
+
+POWER
+  USB-C  →  XIAO onboard (charging + power)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BASE STATION
+Elegoo ESP32 DevKit (38-pin, USB-C, CP2102)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+TFT DISPLAY (ILI9341 2.4" 240x320)
+  GND  →  GND
+  VCC  →  3.3V
+  SCK  →  G18
+  SDI  →  G23  (MOSI)
+  SDO  →  G19  (MISO)
+  CS   →  G5
+  DC   →  G2
+  RST  →  G4
+  LED  →  G27  (backlight — do NOT wire to 3.3V)
+
+BUTTON — UP
+  one leg   →  G32
+  other leg →  GND
+
+BUTTON — DOWN
+  one leg   →  G33
+  other leg →  GND
+
+BUTTON — ACTION (click=select, hold 2s=power toggle)
+  one leg   →  G25
+  other leg →  GND
+
+POWER
+  USB-C  →  wall adapter
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- All buttons are active LOW with internal pullups. No resistors needed.
+- OLED and IMU share the same SDA/SCL lines (I2C bus).
+  They have different addresses (0x3C and 0x68) so they won't conflict.
+- The TFT LED pin MUST go to G27, not 3.3V.
+  G27 controls the backlight in software so the screen can turn off.
+- Hourglass MAC address: 80:F1:B2:61:93:EC
+  Set in base_station/include/config.h:
+    #define HOURGLASS_MAC { 0x80, 0xF1, 0xB2, 0x61, 0x93, 0xEC }
+- Base station MAC: get from serial monitor on first flash
+  Set in hourglass/include/hg_config.h:
+    #define BASE_STATION_MAC { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF }
